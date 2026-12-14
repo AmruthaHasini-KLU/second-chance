@@ -52,7 +52,8 @@ def enrich_cases(db: Session, cases: list[dict], include_internal: bool) -> list
         "followUpTasks": (
             f"""
             SELECT id, case_id AS "caseId", title, assigned_to AS "assignedTo",
-                   due_date AS "dueDate", completed, completed_at AS "completedAt"
+                   due_date AS "dueDate", completed, completed_at AS "completedAt",
+                   department_id AS "departmentId"
             FROM follow_up_tasks WHERE case_id IN ({placeholders}) ORDER BY due_date
             """,
             "followUpTasks",
@@ -87,6 +88,35 @@ def enrich_cases(db: Session, cases: list[dict], include_internal: bool) -> list
             child = camel_row(row)
             by_id[child["caseId"]][key].append(
                 {name: value for name, value in child.items() if name != "caseId"}
+            )
+
+    if include_internal:
+        review_rows = db.execute(
+            text(
+                f"""
+                SELECT finding.case_id AS "caseId", reviewer.name AS "reviewerName",
+                       decision.decision, decision.recorded_at AS timestamp
+                FROM handoff_review_decisions decision
+                JOIN handoff_findings finding ON finding.id = decision.finding_id
+                JOIN users reviewer ON reviewer.id = decision.reviewer_id
+                WHERE finding.case_id IN ({placeholders})
+                ORDER BY finding.case_id, decision.recorded_at, decision.id
+                """
+            ),
+            params,
+        ).mappings()
+        for row in review_rows:
+            review = camel_row(row)
+            by_id[review["caseId"]]["timeline"].append(
+                {
+                    "stage": "Handoff Review",
+                    "completed": True,
+                    "timestamp": review["timestamp"],
+                    "detail": (
+                        f'{review["reviewerName"]} recorded decision: '
+                        f'{review["decision"]}.'
+                    ),
+                }
             )
 
     for case in cases:

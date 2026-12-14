@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppShellHeader } from '../components/AppShellHeader';
 import { CaseTimeline } from '../components/CaseTimeline';
+import { HandoffIntelligencePanel } from '../components/HandoffIntelligencePanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { usePlatform } from '../context/PlatformContext';
 import { Department, ReferralStatus } from '../types';
@@ -51,6 +52,8 @@ export const CoordinatorDashboard: React.FC = () => {
 
   const [taskTitle, setTaskTitle] = useState('');
   const [taskAssignee, setTaskAssignee] = useState('');
+  const [taskDepartmentId, setTaskDepartmentId] = useState('');
+  const [taskDependencyId, setTaskDependencyId] = useState('');
   const [taskDueDate, setTaskDueDate] = useState(() => {
     const due = new Date();
     due.setDate(due.getDate() + 7);
@@ -127,9 +130,17 @@ export const CoordinatorDashboard: React.FC = () => {
   const handleAssignTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCase || !taskTitle.trim() || !taskAssignee) return;
-    const saved = await assignCoordinatorTask(activeCase.id, taskTitle.trim(), taskAssignee, taskDueDate);
+    const saved = await assignCoordinatorTask(
+      activeCase.id,
+      taskTitle.trim(),
+      taskAssignee,
+      taskDueDate,
+      taskDepartmentId || undefined,
+      taskDependencyId || undefined
+    );
     if (!saved) return;
     setTaskTitle('');
+    setTaskDependencyId('');
     notify(`Follow-up task assigned to ${taskAssignee} on ${activeCase.id}.`);
   };
 
@@ -628,6 +639,13 @@ export const CoordinatorDashboard: React.FC = () => {
                 </aside>
               </div>
             )}
+            {activeCase && (
+              <HandoffIntelligencePanel
+                caseId={activeCase.id}
+                tasks={activeCase.followUpTasks}
+                departments={data.departments}
+              />
+            )}
           </>
         )}
 
@@ -715,7 +733,7 @@ export const CoordinatorDashboard: React.FC = () => {
             {activeCase && (
               <form
                 onSubmit={handleAssignTask}
-                className="grid sm:grid-cols-6 gap-2.5 items-end bg-[#002633] p-4 rounded-xl border border-white/10"
+                className="grid sm:grid-cols-4 lg:grid-cols-8 gap-2.5 items-end bg-[#002633] p-4 rounded-xl border border-white/10"
               >
                 <div>
                   <label className="block text-[11px] font-bold text-[#9ec5d1] mb-1">Target Case</label>
@@ -771,6 +789,40 @@ export const CoordinatorDashboard: React.FC = () => {
                     onChange={(e) => setTaskDueDate(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-white/20 bg-[#043344] text-white text-xs"
                   />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#9ec5d1] mb-1">
+                    Owning Department
+                  </label>
+                  <select
+                    value={taskDepartmentId}
+                    onChange={(e) => setTaskDepartmentId(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg border border-white/20 bg-[#043344] text-white text-xs"
+                  >
+                    <option value="">Not specified</option>
+                    {data.departments.map((department) => (
+                      <option key={department.id} value={department.id}>
+                        {department.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#9ec5d1] mb-1">
+                    Depends On
+                  </label>
+                  <select
+                    value={taskDependencyId}
+                    onChange={(e) => setTaskDependencyId(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg border border-white/20 bg-[#043344] text-white text-xs"
+                  >
+                    <option value="">No prerequisite</option>
+                    {activeCase.followUpTasks.map((task) => (
+                      <option key={task.id} value={task.id}>
+                        {task.title}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <button
                   type="submit"

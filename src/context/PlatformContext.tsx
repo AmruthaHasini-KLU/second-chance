@@ -88,7 +88,14 @@ interface PlatformContextValue {
   completeFollowUpTask: (caseId: string, taskId: string, markDelivered?: boolean) => MutationResult;
   updateCaseStatus: (caseId: string, status: RecoveryCase['status'], nextAction?: string) => MutationResult;
   assignStaffToCase: (caseId: string, staffId: string, staffName: string) => MutationResult;
-  assignCoordinatorTask: (caseId: string, title: string, assignedTo: string, dueDate: string) => MutationResult;
+  assignCoordinatorTask: (
+    caseId: string,
+    title: string,
+    assignedTo: string,
+    dueDate: string,
+    departmentId?: string,
+    dependsOnTaskId?: string
+  ) => MutationResult;
   removeFollowUpTask: (caseId: string, taskId: string) => MutationResult;
   escalateCase: (caseId: string) => MutationResult;
   recordSupportOutcome: (caseId: string, summary: string) => MutationResult;
@@ -322,9 +329,20 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     caseId,
     title,
     assignedTo,
-    dueDate
+    dueDate,
+    departmentId,
+    dependsOnTaskId
   ) => {
-    return performMutation(() => recoveryCasesApi.assignTask(caseId, title, assignedTo, dueDate));
+    return performMutation(() =>
+      recoveryCasesApi.assignTask(
+        caseId,
+        title,
+        assignedTo,
+        dueDate,
+        departmentId,
+        dependsOnTaskId
+      )
+    );
   };
 
   const removeFollowUpTask: PlatformContextValue['removeFollowUpTask'] = (_caseId, taskId) => {

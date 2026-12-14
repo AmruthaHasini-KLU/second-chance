@@ -6,7 +6,7 @@ import pytest
 from app.database import get_db
 from app.dependencies import auth as auth_dependencies
 from app.dependencies.auth import get_current_user
-from app.main import app
+from app.main import app, fastapi_app
 from app.routers import appointments as appointments_router
 from app.routers import auth as auth_router
 from app.schemas.common import AppointmentCreate, CaseRescheduleRequest, ReferralCreate
@@ -37,6 +37,9 @@ def client():
         def patch(self, url, **kwargs):
             return self.request("PATCH", url, **kwargs)
 
+        def options(self, url, **kwargs):
+            return self.request("OPTIONS", url, **kwargs)
+
     def fake_db():
         yield None
 
@@ -56,6 +59,84 @@ def test_health_and_swagger_are_available(client):
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/docs").status_code == 200
     assert "/cases" in client.get("/openapi.json").json()["paths"]
+
+
+def test_cors_preflight_allows_frontend_origin_and_authorization_header(client):
+    response = client.options(
+        "/intelligence/organization",
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "GET" in response.headers["access-control-allow-methods"]
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_organization_intelligence_get_has_cors_header_and_no_import_error(client):
+    class EmptyResult:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return []
+
+        def scalar_one(self):
+            return 0
+
+    class EmptyDatabase:
+        def execute(self, _statement):
+            return EmptyResult()
+
+    def empty_db():
+        yield EmptyDatabase()
+
+    app.dependency_overrides[get_db] = empty_db
+    response = client.get(
+        "/intelligence/organization",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.json()["summary"]["totalCasesAnalyzed"] == 0
+    assert len(response.json()["categories"]) == 6
+
+
+def test_cors_headers_are_added_to_unhandled_error_responses(client):
+    async def fail_unexpectedly():
+        raise RuntimeError("test-only failure")
+
+    fastapi_app.add_api_route(
+        "/_test-cors-unhandled-error",
+        fail_unexpectedly,
+        methods=["GET"],
+    )
+
+    async def request():
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.get(
+                "/_test-cors-unhandled-error",
+                headers={"Origin": "http://127.0.0.1:5173"},
+            )
+
+    try:
+        response = asyncio.run(request())
+    finally:
+        fastapi_app.router.routes = [
+            route
+            for route in fastapi_app.router.routes
+            if getattr(route, "path", None) != "/_test-cors-unhandled-error"
+        ]
+
+    assert response.status_code == 500
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
 
 
 def test_get_system_settings_returns_schema_fields_without_database_id(client):
@@ -262,6 +343,81 @@ def test_student_cannot_access_another_students_case():
     with pytest.raises(HTTPException) as error:
         ensure_case_access(user, case)
     assert error.value.status_code == 403
+
+
+def test_student_cannot_list_staff_cases_or_internal_notes(client):
+    executed = False
+
+    class ForbiddenDatabase:
+        def execute(self, *_args, **_kwargs):
+            nonlocal executed
+            executed = True
+            raise AssertionError("Unauthorized request must not query case data.")
+
+    def forbidden_db():
+        yield ForbiddenDatabase()
+
+    app.dependency_overrides[get_db] = forbidden_db
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "test-student",
+        "name": "Test Student",
+        "student_or_staff_id": "STU-1",
+        "role": "student",
+        "department_id": None,
+        "active": True,
+    }
+
+    response = client.get("/cases/by-staff/STF-1")
+
+    assert response.status_code == 403
+    assert executed is False
+
+
+@pytest.mark.parametrize(
+    ("role", "reference", "expected_status"),
+    [
+        ("staff", "STF-2", 403),
+        ("staff", "STF-1", 200),
+        ("coordinator", "CRD-1", 200),
+        ("admin", "ADM-1", 200),
+    ],
+)
+def test_staff_case_list_preserves_authorized_roles(
+    client, role, reference, expected_status
+):
+    statements = []
+
+    class EmptyResult:
+        def mappings(self):
+            return self
+
+        def __iter__(self):
+            return iter(())
+
+    class CaseDatabase:
+        def execute(self, statement, params=None):
+            statements.append((statement.text, params))
+            return EmptyResult()
+
+    def case_db():
+        yield CaseDatabase()
+
+    app.dependency_overrides[get_db] = case_db
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": f"user-{role}",
+        "name": f"Test {role}",
+        "student_or_staff_id": "STF-1" if role == "staff" else reference,
+        "role": role,
+        "department_id": "dept-1",
+        "active": True,
+    }
+
+    response = client.get(f"/cases/by-staff/{reference}")
+
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert len(statements) == 1
+        assert statements[0][1] == {"staff_id": reference}
 
 
 def test_student_access_uses_reference_id_not_internal_user_id():

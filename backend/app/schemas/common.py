@@ -197,6 +197,8 @@ class FollowUpTaskCreate(APIModel):
     title: str = Field(min_length=1, max_length=300)
     assigned_to: str = Field(min_length=1, max_length=200)
     due_date: Date
+    department_id: str | None = None
+    depends_on_task_id: str | None = Field(default=None, max_length=100)
 
 
 class FollowUpTaskUpdate(APIModel):
@@ -204,6 +206,20 @@ class FollowUpTaskUpdate(APIModel):
     assigned_to: str | None = Field(default=None, min_length=1, max_length=200)
     due_date: Date | None = None
     completed: bool | None = None
+    department_id: str | None = None
+
+
+class FollowUpTaskDependencyCreate(APIModel):
+    depends_on_task_id: str = Field(min_length=1, max_length=100)
+
+
+class FollowUpTaskDependencyResponse(APIModel):
+    id: str
+    case_id: str
+    task_id: str
+    depends_on_task_id: str
+    created_by: str | None = None
+    created_at: datetime
 
 
 class InternalNoteCreate(APIModel):
@@ -393,6 +409,7 @@ class FollowUpTaskResponse(APIModel):
     due_date: Date
     completed: bool
     completed_at: datetime | None = None
+    department_id: str | None = None
 
 
 class ReferralResponse(APIModel):

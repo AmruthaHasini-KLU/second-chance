@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AppShellHeader } from '../components/AppShellHeader';
 import { CaseTimeline } from '../components/CaseTimeline';
+import { HandoffIntelligencePanel } from '../components/HandoffIntelligencePanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { usePlatform } from '../context/PlatformContext';
 import { Department, RecoveryCaseStatus, ReferralStatus } from '../types';
@@ -858,6 +859,11 @@ export const StaffDashboard: React.FC = () => {
                       </button>
                     </div>
                   </form>
+                  <HandoffIntelligencePanel
+                    caseId={activeCase.id}
+                    tasks={activeCase.followUpTasks}
+                    departments={data.departments}
+                  />
                 </>
               )}
 

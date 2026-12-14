@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -7,6 +7,7 @@ from app.database import get_db
 from app.dependencies.auth import get_current_user, require_roles
 from app.schemas.common import ReferralCreate, ReferralResponse, ReferralUpdate
 from app.services.cases import get_case_accessible
+from app.services.handoff_intelligence import run_triggered_analysis
 from app.utils.database import audit, camel_row, new_id, now_utc, timeline_stage
 
 router = APIRouter(prefix="/referrals", tags=["Department Referrals"])
@@ -92,6 +93,7 @@ def get_referral(
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ReferralResponse)
 def create_referral(
     payload: ReferralCreate,
+    background_tasks: BackgroundTasks,
     case_id: str | None = None,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("staff", "coordinator", "admin")),
@@ -147,6 +149,7 @@ def create_referral(
         timeline_stage(db, case_id, "Department Referral", True, now_utc(), payload.reason)
         audit(db, user, "Department referral created", referral_id, f"case={case_id}")
         db.commit()
+        background_tasks.add_task(run_triggered_analysis, case_id)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail="Could not create department referral.") from exc
@@ -157,6 +160,7 @@ def create_referral(
 def update_referral(
     referral_id: str,
     payload: ReferralUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("staff", "coordinator", "admin")),
 ) -> dict:
@@ -199,6 +203,7 @@ def update_referral(
         )
     audit(db, user, "Department referral updated", referral_id, ", ".join(values))
     db.commit()
+    background_tasks.add_task(run_triggered_analysis, referral["caseId"])
     return _referral(db, referral_id)
 
 

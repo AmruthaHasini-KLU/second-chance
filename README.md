@@ -2,10 +2,12 @@
 
 **Joined-up student support and recovery case management**
 
-SECOND CHANCE is a React and FastAPI application for student support appointments, recovery cases, follow-up work, and cross-department referrals. Its product direction is to make coordination failures visible across a shared case. The current repository implements the underlying workflow and basic referral acknowledgment tracking; it does **not** yet implement an AI analysis service or the proposed Handoff Intelligence engine.
+SECOND CHANCE is a React and FastAPI application for student support appointments, recovery cases, follow-up work, and cross-department referrals. Its Handoff Intelligence implementation now includes a separate deterministic FastAPI/NetworkX analysis service, backend persistence and review APIs, and Staff/Coordinator UI integration. See the [Handoff Intelligence implementation guide](./docs/HANDOFF_INTELLIGENCE.md) for current setup, contracts, migration, and validation details.
+
+The audit/status sections below are a historical baseline and predate the Handoff Intelligence implementation. Their statements that Handoff Intelligence and task dependencies are not implemented are no longer current.
 
 > [!CAUTION]
-> The latest audit decision is **NOT READY FOR DEPLOYMENT**. A student-role request to `GET /cases/by-staff/{staff_id}` was reproduced returning another student's case and internal staff notes. See the [round-two security review](test-reports/round-2/security-deployment-review.md) and [final readiness report](test-reports/round-2/FINAL_DEPLOYMENT_READINESS.md). These links refer to audit artifacts in the working tree; they are not included in the documentation-only Git commit.
+> The code changes and mocked/local tests do not certify production readiness. Review and apply the additive database migration only after checking it against the deployed Supabase schema, and configure live database/Auth/service credentials before deployment. The student access issue in the historical audit below has been fixed with regression tests.
 
 ## What problem does it address?
 

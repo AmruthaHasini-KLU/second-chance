@@ -17,7 +17,10 @@ export const CaseTimeline: React.FC<CaseTimelineProps> = ({ steps, compact = fal
         const isCurrent = index === firstPendingIdx;
 
         return (
-          <div key={step.stage} className="relative flex gap-3 pb-4 last:pb-0">
+          <div
+            key={`${step.stage}-${step.timestamp ?? index}-${index}`}
+            className="relative flex gap-3 pb-4 last:pb-0"
+          >
             {!isLast && (
               <div
                 className={`absolute left-3.5 top-7 bottom-0 w-0.5 ${

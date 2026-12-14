@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -23,6 +23,7 @@ from app.services.cases import (
     get_case,
     get_case_accessible,
 )
+from app.services.handoff_intelligence import run_triggered_analysis
 from app.utils.database import audit, camel_row, new_id, now_utc, timeline_stage
 
 router = APIRouter(prefix="/cases", tags=["Recovery Cases"])
@@ -104,6 +105,7 @@ def _insert_student_update(db: Session, case_id: str, message: str, author: str)
 def request_case_callback(
     case_id: str,
     payload: CallbackRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("student")),
 ) -> dict:
@@ -168,6 +170,7 @@ def request_case_callback(
         )
     audit(db, user, "Callback requested", case_id, f"{payload.contact_method} ({payload.preferred_time})")
     db.commit()
+    background_tasks.add_task(run_triggered_analysis, case_id)
     return get_case(db, case_id, user)
 
 
@@ -175,6 +178,7 @@ def request_case_callback(
 def choose_alternative_support(
     case_id: str,
     payload: AlternativeSupportRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("student")),
 ) -> dict:
@@ -226,6 +230,7 @@ def choose_alternative_support(
         )
     audit(db, user, "Alternative support selected", case_id, payload.option_label)
     db.commit()
+    background_tasks.add_task(run_triggered_analysis, case_id)
     return get_case(db, case_id, user)
 
 
@@ -233,6 +238,7 @@ def choose_alternative_support(
 def reschedule_recovery_case(
     case_id: str,
     payload: CaseRescheduleRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("student", "staff", "coordinator", "admin")),
 ) -> dict:
@@ -349,6 +355,7 @@ def reschedule_recovery_case(
             )
         audit(db, user, "Recovery case rescheduled", case_id, f"appointment={appointment_id}")
         db.commit()
+        background_tasks.add_task(run_triggered_analysis, case_id)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail="Could not reschedule this recovery case.") from exc
@@ -399,6 +406,10 @@ def cases_by_staff(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
+    if user["role"] == "student":
+        raise HTTPException(status_code=403, detail="Students may not access staff case lists.")
+    if user["role"] not in ("staff", "coordinator", "admin"):
+        raise HTTPException(status_code=403, detail="Your role may not access staff case lists.")
     if user["role"] == "staff" and user["student_or_staff_id"] != staff_id:
         raise HTTPException(status_code=403, detail="Staff may only view their assigned cases.")
     rows = db.execute(
@@ -412,6 +423,7 @@ def cases_by_staff(
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=RecoveryCaseResponse)
 def create_case_from_missed_appointment(
     payload: RecoveryCaseCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("staff", "coordinator", "admin")),
 ) -> dict:
@@ -499,6 +511,7 @@ def create_case_from_missed_appointment(
             timeline_stage(db, case_id, stage, False, None, None)
         audit(db, user, "Recovery case created", case_id, f"appointment={payload.appointment_id}")
         db.commit()
+        background_tasks.add_task(run_triggered_analysis, case_id)
     except IntegrityError as exc:
         db.rollback()
         existing_id = db.execute(
@@ -515,6 +528,7 @@ def create_case_from_missed_appointment(
 def update_case(
     case_id: str,
     payload: CaseUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
@@ -554,6 +568,7 @@ def update_case(
         )
         audit(db, user, "Recovery case updated", case_id, ", ".join(values))
         db.commit()
+        background_tasks.add_task(run_triggered_analysis, case_id)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail="Recovery case update violates database constraints.") from exc
@@ -580,6 +595,7 @@ def escalate_case(
 def record_case_outcome(
     case_id: str,
     payload: CaseOutcome,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("staff", "coordinator", "admin")),
 ) -> dict:
@@ -606,6 +622,7 @@ def record_case_outcome(
     timeline_stage(db, case_id, "Case Outcome Recorded", True, timestamp, payload.summary)
     audit(db, user, "Recovery outcome recorded", case_id, payload.summary)
     db.commit()
+    background_tasks.add_task(run_triggered_analysis, case_id)
     return get_case(db, case_id, user)
 
 

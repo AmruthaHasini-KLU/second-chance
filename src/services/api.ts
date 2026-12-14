@@ -8,8 +8,13 @@ import {
   DepartmentConfig,
   DepartmentReferral,
   FollowUpTask,
+  HandoffIntelligenceState,
+  HandoffReviewDecision,
+  HandoffReviewRecord,
   InternalNote,
   NotificationItem,
+  OrganizationAnalysisBackfillResult,
+  OrganizationIntelligence,
   RecoveryCase,
   ReferralStatus,
   SharedPlatformData,
@@ -18,6 +23,8 @@ import {
   SystemSettings,
   UserAccount,
   UserRole,
+  StudentAssistantChatResponse,
+  StudentCaseExplanation,
 } from '../types';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
@@ -609,11 +616,13 @@ export const recoveryCasesApi = {
     caseId: string,
     title: string,
     assignedTo: string,
-    dueDate: string
+    dueDate: string,
+    departmentId?: string,
+    dependsOnTaskId?: string
   ): Promise<void> {
     await request<ApiTask>(`/cases/${encodeURIComponent(caseId)}/tasks`, {
       method: 'POST',
-      body: JSON.stringify({ title, assignedTo, dueDate }),
+      body: JSON.stringify({ title, assignedTo, dueDate, departmentId, dependsOnTaskId }),
     });
     await request<CaseTimelineStep[]>(`/cases/${encodeURIComponent(caseId)}/timeline`, {
       method: 'PUT',
@@ -673,6 +682,73 @@ export const referralsApi = {
     await request<ApiReferral>(`/referrals/${encodeURIComponent(referralId)}`, {
       method: 'PATCH',
       body: JSON.stringify(update),
+    });
+  },
+};
+
+export const handoffIntelligenceApi = {
+  async get(caseId: string): Promise<HandoffIntelligenceState> {
+    return request<HandoffIntelligenceState>(
+      `/cases/${encodeURIComponent(caseId)}/intelligence`
+    );
+  },
+
+  async analyze(caseId: string): Promise<HandoffIntelligenceState['analysis']> {
+    return request<HandoffIntelligenceState['analysis']>(
+      `/cases/${encodeURIComponent(caseId)}/intelligence/analyze`,
+      { method: 'POST' }
+    );
+  },
+
+  async decide(
+    caseId: string,
+    findingId: string,
+    decision: HandoffReviewDecision,
+    recommendationId?: string,
+    rationale?: string
+  ): Promise<HandoffReviewRecord> {
+    return request<HandoffReviewRecord>(
+      `/cases/${encodeURIComponent(caseId)}/intelligence/findings/${encodeURIComponent(findingId)}/decisions`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          decision,
+          recommendationId,
+          rationale: rationale?.trim() || undefined,
+        }),
+      }
+    );
+  },
+};
+
+export const organizationIntelligenceApi = {
+  async get(): Promise<OrganizationIntelligence> {
+    return request<OrganizationIntelligence>('/intelligence/organization');
+  },
+
+  async analyzeExistingCases(): Promise<OrganizationAnalysisBackfillResult> {
+    return request<OrganizationAnalysisBackfillResult>(
+      '/intelligence/organization/analyze-existing',
+      { method: 'POST' }
+    );
+  },
+};
+
+export const studentAssistantApi = {
+  async getContext(): Promise<unknown> {
+    return request<unknown>('/student-assistant/context');
+  },
+
+  async explainCase(caseId: string): Promise<StudentCaseExplanation> {
+    return request<StudentCaseExplanation>(
+      `/student-assistant/cases/${encodeURIComponent(caseId)}/explanation`
+    );
+  },
+
+  async chat(message: string, caseId?: string): Promise<StudentAssistantChatResponse> {
+    return request<StudentAssistantChatResponse>('/student-assistant/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message, caseId }),
     });
   },
 };

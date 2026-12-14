@@ -47,7 +47,8 @@ export type TimelineStageName =
   | 'Department Referral'
   | 'Referral Acknowledged'
   | 'Support Delivered'
-  | 'Case Outcome Recorded';
+  | 'Case Outcome Recorded'
+  | 'Handoff Review';
 
 export interface UserAccount {
   id: string;
@@ -94,6 +95,161 @@ export interface FollowUpTask {
   dueDate: string;
   completed: boolean;
   completedAt?: string | null;
+  departmentId?: string | null;
+}
+
+export type HandoffFindingCode =
+  | 'UNACKNOWLEDGED_HANDOFF'
+  | 'BLOCKED_DEPENDENCY'
+  | 'REPEATED_HANDOFF'
+  | 'NO_NEXT_ACTION'
+  | 'INCONSISTENT_COMPLETION'
+  | 'DOWNSTREAM_IMPACT';
+
+export type HandoffReviewDecision = 'accepted' | 'dismissed' | 'deferred';
+
+export interface HandoffEvidence {
+  entityType: 'case' | 'task' | 'referral' | 'department';
+  entityId: string;
+  field: string;
+  value: string | number | boolean | null;
+}
+
+export interface HandoffRecommendation {
+  id: string;
+  code: string;
+  suggestedAction: string;
+  suggestedTeamId?: string | null;
+  rationale: string;
+  humanApprovalRequired: true;
+}
+
+export interface HandoffFinding {
+  id: string;
+  code: HandoffFindingCode;
+  title: string;
+  severity: 'low' | 'medium' | 'high';
+  explanation: string;
+  evidence: HandoffEvidence[];
+  affectedTaskIds: string[];
+  affectedDepartmentIds: string[];
+  recommendations: HandoffRecommendation[];
+  humanApprovalRequired: true;
+}
+
+export interface HandoffReviewRecord {
+  id: string;
+  findingId: string;
+  recommendationId?: string | null;
+  reviewerId: string;
+  reviewerName: string;
+  reviewerRole: UserRole;
+  decision: HandoffReviewDecision;
+  rationale?: string | null;
+  recordedAt: string;
+}
+
+export interface HandoffAnalysis {
+  analysisId: string;
+  requestId: string;
+  caseId: string;
+  analyzedAt: string;
+  engineVersion: string;
+  status: 'completed';
+  findings: HandoffFinding[];
+  dataWarnings: string[];
+  reviewDecisions: HandoffReviewRecord[];
+}
+
+export interface HandoffIntelligenceState {
+  status: 'not_analyzed' | 'running' | 'completed' | 'failed';
+  analysis?: HandoffAnalysis | null;
+  requestedAt?: string;
+  completedAt?: string | null;
+  error?: string | null;
+  reviewDecisions: HandoffReviewRecord[];
+}
+
+export interface OrganizationIntelligenceSummary {
+  totalCasesAnalyzed: number;
+  activeAlerts: number;
+  criticalIssues: number;
+  resolvedIssues: number;
+  casesRequiringHumanAttention: number;
+}
+
+export interface OrganizationIntelligenceCategory {
+  category: string;
+  code: string;
+  count: number;
+  severity: 'low' | 'medium' | 'high';
+  explanation: string;
+  departments: string[];
+  resolutionStatus: 'open' | 'resolved';
+  recommendation: string;
+}
+
+export interface OrganizationIntelligenceAlert {
+  id: string;
+  caseId: string;
+  caseStatus: string;
+  currentDepartment?: string | null;
+  category: string;
+  code: HandoffFindingCode;
+  title: string;
+  severity: 'low' | 'medium' | 'high';
+  explanation: string;
+  evidence: HandoffEvidence[];
+  recommendations: HandoffRecommendation[];
+  departmentIds: string[];
+  departments: string[];
+  resolutionStatus: 'open' | 'resolved';
+  resolution?: {
+    decision: HandoffReviewDecision;
+    recordedAt: string;
+    rationale?: string | null;
+  } | null;
+  analyzedAt: string;
+}
+
+export interface OrganizationIntelligence {
+  summary: OrganizationIntelligenceSummary;
+  categories: OrganizationIntelligenceCategory[];
+  alerts: OrganizationIntelligenceAlert[];
+}
+
+export interface OrganizationAnalysisBackfillResult {
+  totalCases: number;
+  analyzed: number;
+  alreadyAnalyzed: number;
+  alreadyRunning: number;
+  failed: number;
+  errors: string[];
+}
+
+export interface StudentCaseExplanation {
+  caseId: string;
+  status: string;
+  simpleExplanation: string;
+  latestUpdates: StudentUpdate[];
+  completedSteps: CaseTimelineStep[];
+  pendingSteps: Array<CaseTimelineStep | FollowUpTask>;
+  nextRecommendedAction: string;
+  relevantServices: Array<{
+    department: string;
+    whyItMayHelp: string;
+    recommendedNextStep: string;
+    access: string;
+  }>;
+  humanAdvisorNeeded: boolean;
+}
+
+export interface StudentAssistantChatResponse {
+  answer: string;
+  recommendedAction: string;
+  providerStatus: 'record_based_assistant';
+  providerMessage: string;
+  caseId?: string | null;
 }
 
 export interface InternalNote {

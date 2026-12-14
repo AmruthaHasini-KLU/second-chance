@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from app.schemas.common import (
     PaginatedResponse,
     RescheduleRequest,
 )
+from app.services.handoff_intelligence import run_triggered_analysis
 from app.utils.database import audit, camel_row, new_id, notify, now_utc, timeline_stage
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
@@ -245,6 +246,7 @@ def update_appointment(
 def reschedule_appointment(
     appointment_id: str,
     payload: RescheduleRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
@@ -276,12 +278,15 @@ def reschedule_appointment(
         )
     audit(db, user, "Appointment rescheduled", appointment_id, str(payload.appointment_date))
     db.commit()
+    if current["recoveryCaseId"]:
+        background_tasks.add_task(run_triggered_analysis, current["recoveryCaseId"])
     return _appointment(db, appointment_id)
 
 
 @router.post("/{appointment_id}/missed")
 def mark_appointment_missed(
     appointment_id: str,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("staff", "coordinator", "admin")),
 ) -> dict:
@@ -379,6 +384,7 @@ def mark_appointment_missed(
             timeline_stage(db, case_id, "Student Notified", True, timestamp, "Recovery notification created.")
         audit(db, user, "Recovery case created", case_id, f"missed appointment {appointment_id}")
         db.commit()
+        background_tasks.add_task(run_triggered_analysis, case_id)
     except IntegrityError as exc:
         db.rollback()
         existing = db.execute(

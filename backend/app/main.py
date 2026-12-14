@@ -11,20 +11,21 @@ from app.routers import (
     cases,
     dashboard,
     departments,
+    intelligence,
     referrals,
     support,
     tasks,
     users,
 )
 
-app = FastAPI(
+fastapi_app = FastAPI(
     title="SECOND CHANCE API",
     description="Student Support and Recovery Management System",
     version="1.1.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
+app = CORSMiddleware(
+    app=fastapi_app,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -32,22 +33,25 @@ app.add_middleware(
         "http://127.0.0.1:4173",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["OPTIONS", "GET", "POST", "PATCH", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
-app.include_router(auth.router)
-app.include_router(departments.router)
-app.include_router(users.router)
-app.include_router(appointments.router)
-app.include_router(cases.router)
-app.include_router(tasks.router)
-app.include_router(referrals.router)
-app.include_router(support.router)
-app.include_router(dashboard.router)
+app.dependency_overrides = fastapi_app.dependency_overrides
+
+fastapi_app.include_router(auth.router)
+fastapi_app.include_router(departments.router)
+fastapi_app.include_router(users.router)
+fastapi_app.include_router(appointments.router)
+fastapi_app.include_router(cases.router)
+fastapi_app.include_router(tasks.router)
+fastapi_app.include_router(referrals.router)
+fastapi_app.include_router(intelligence.router)
+fastapi_app.include_router(support.router)
+fastapi_app.include_router(dashboard.router)
 
 
-@app.get("/")
+@fastapi_app.get("/")
 def root() -> dict[str, str]:
     return {
         "message": "Welcome to SECOND CHANCE API",
@@ -56,12 +60,12 @@ def root() -> dict[str, str]:
     }
 
 
-@app.get("/health")
+@fastapi_app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/db-health")
+@fastapi_app.get("/db-health")
 def db_health(db: Session = Depends(get_db)) -> dict[str, str]:
     try:
         db.execute(text("SELECT 1"))

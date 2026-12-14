@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AppShellHeader } from '../components/AppShellHeader';
 import { StatusBadge } from '../components/StatusBadge';
+import { AdminAIIntelligence } from '../components/AdminAIIntelligence';
 import { usePlatform } from '../context/PlatformContext';
 import { Department, UserRole } from '../types';
 
@@ -31,10 +32,10 @@ export const AdminDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') ?? 'home';
   const activeTab = (
-    ['home', 'overview', 'users', 'departments', 'reports', 'permissions', 'settings'].includes(rawTab)
+    ['home', 'overview', 'ai', 'users', 'departments', 'reports', 'permissions', 'settings'].includes(rawTab)
       ? rawTab
       : 'home'
-  ) as 'home' | 'overview' | 'users' | 'departments' | 'reports' | 'permissions' | 'settings';
+  ) as 'home' | 'overview' | 'ai' | 'users' | 'departments' | 'reports' | 'permissions' | 'settings';
 
   const formatAuditAction = (action: string) =>
     action
@@ -224,6 +225,7 @@ export const AdminDashboard: React.FC = () => {
               [
                 ['home', 'Home'],
                 ['overview', 'Organization Dashboard'],
+                ['ai', 'AI Intelligence'],
                 ['users', 'Users'],
                 ['departments', 'Departments'],
                 ['reports', 'Reports & Audit'],
@@ -281,6 +283,13 @@ export const AdminDashboard: React.FC = () => {
                   tab: 'overview',
                   icon: BarChart3,
                   accent: 'bg-[#62D84E]/15 text-[#62D84E]',
+                },
+                {
+                  title: 'AI Intelligence',
+                  desc: 'Monitor persisted organisation alerts, evidence, and human review status.',
+                  tab: 'ai',
+                  icon: TrendingUp,
+                  accent: 'bg-[#1769AA]/35 text-[#7cc4ff]',
                 },
                 {
                   title: 'User Management',
@@ -560,6 +569,8 @@ export const AdminDashboard: React.FC = () => {
         )}
 
         {/* TAB: USER MANAGEMENT */}
+        {activeTab === 'ai' && <AdminAIIntelligence />}
+
         {activeTab === 'users' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <section className="lg:col-span-8 bg-[#043344]/95 rounded-2xl border border-white/15 p-6 sn-card-shadow space-y-4">

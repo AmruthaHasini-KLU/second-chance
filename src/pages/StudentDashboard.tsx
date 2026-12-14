@@ -13,11 +13,13 @@ import {
   PhoneCall,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { AppShellHeader } from '../components/AppShellHeader';
 import { CaseTimeline } from '../components/CaseTimeline';
 import { StatusBadge } from '../components/StatusBadge';
+import { StudentAIAssistant } from '../components/StudentAIAssistant';
 import { usePlatform } from '../context/PlatformContext';
 import { RecoveryCase } from '../types';
 
@@ -28,8 +30,9 @@ export const StudentDashboard: React.FC = () => {
     updateProfile,
     markNotificationRead,
   } = usePlatform();
-  const [searchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') === 'profile' ? 'profile' : 'overview';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab = rawTab === 'profile' || rawTab === 'assistant' ? rawTab : 'overview';
 
   const [aptFilter, setAptFilter] = useState<'ALL' | 'UPCOMING' | 'MISSED' | 'HISTORY'>('ALL');
   const [workspaceTab, setWorkspaceTab] = useState<'appointments' | 'cases'>('appointments');
@@ -115,10 +118,26 @@ export const StudentDashboard: React.FC = () => {
               <RefreshCw className="w-4 h-4 text-[#62D84E]" />
               Recovery Center
             </Link>
+            <button
+              type="button"
+              onClick={() => setSearchParams({ tab: 'assistant' })}
+              className="px-4 py-2.5 rounded-full bg-[#1769AA]/35 border border-[#7cc4ff]/30 text-[#b9dcff] text-xs sm:text-sm font-semibold hover:bg-[#1769AA]/50 transition inline-flex items-center gap-1.5"
+            >
+              <Sparkles className="w-4 h-4" />
+              AI Support Assistant
+            </button>
           </div>
         </section>
 
-        {activeTab === 'profile' ? (
+        {activeTab === 'assistant' ? (
+          <StudentAIAssistant
+            cases={myCases.map((item) => ({
+              id: item.id,
+              status: item.status,
+              currentDepartment: item.currentDepartment,
+            }))}
+          />
+        ) : activeTab === 'profile' ? (
           /* STUDENT PROFILE VIEW */
           <div className="grid lg:grid-cols-12 gap-6">
             <section className="lg:col-span-7 bg-[#043344]/95 rounded-2xl border border-white/15 p-6 sm:p-8 sn-card-shadow space-y-5">
