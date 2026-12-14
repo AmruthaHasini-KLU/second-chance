@@ -6,7 +6,7 @@ import pytest
 from app.database import get_db
 from app.dependencies import auth as auth_dependencies
 from app.dependencies.auth import get_current_user
-from app.main import app, fastapi_app
+from app.main import _configured_cors_origins, app, fastapi_app
 from app.routers import appointments as appointments_router
 from app.routers import auth as auth_router
 from app.schemas.common import AppointmentCreate, CaseRescheduleRequest, ReferralCreate
@@ -59,6 +59,31 @@ def test_health_and_swagger_are_available(client):
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/docs").status_code == 200
     assert "/cases" in client.get("/openapi.json").json()["paths"]
+
+
+def test_cors_origins_include_local_and_configured_origins(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://second-chance.example, http://localhost:5173, https://preview.example ",
+    )
+
+    origins = _configured_cors_origins()
+
+    assert origins == [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+        "https://second-chance.example",
+        "https://preview.example",
+    ]
+
+
+def test_cors_origins_reject_wildcards(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://second-chance.example, *")
+
+    with pytest.raises(ValueError, match="explicit origins"):
+        _configured_cors_origins()
 
 
 def test_cors_preflight_allows_frontend_origin_and_authorization_header(client):

@@ -1,3 +1,5 @@
+import os
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -18,6 +20,27 @@ from app.routers import (
     users,
 )
 
+LOCAL_CORS_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+)
+
+
+def _configured_cors_origins() -> list[str]:
+    configured_origins = [
+        origin.strip()
+        for origin in os.getenv("CORS_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    if any("*" in origin for origin in configured_origins):
+        raise ValueError(
+            "CORS_ORIGINS must contain explicit origins, not wildcard values."
+        )
+    return list(dict.fromkeys((*LOCAL_CORS_ORIGINS, *configured_origins)))
+
+
 fastapi_app = FastAPI(
     title="SECOND CHANCE API",
     description="Student Support and Recovery Management System",
@@ -26,12 +49,7 @@ fastapi_app = FastAPI(
 
 app = CORSMiddleware(
     app=fastapi_app,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
+    allow_origins=_configured_cors_origins(),
     allow_credentials=True,
     allow_methods=["OPTIONS", "GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "Accept"],

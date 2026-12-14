@@ -4,6 +4,9 @@
 
 SECOND CHANCE is a React and FastAPI application for student support appointments, recovery cases, follow-up work, and cross-department referrals. Its Handoff Intelligence implementation now includes a separate deterministic FastAPI/NetworkX analysis service, backend persistence and review APIs, and Staff/Coordinator UI integration. See the [Handoff Intelligence implementation guide](./docs/HANDOFF_INTELLIGENCE.md) for current setup, contracts, migration, and validation details.
 
+See the [production deployment guide](./docs/DEPLOYMENT.md) for Vercel, Render,
+and production environment configuration.
+
 The audit/status sections below are a historical baseline and predate the Handoff Intelligence implementation. Their statements that Handoff Intelligence and task dependencies are not implemented are no longer current.
 
 > [!CAUTION]
